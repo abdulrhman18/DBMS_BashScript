@@ -1,3 +1,60 @@
+validate_identifier_name() {
+    local name="$1"
+
+    # Check 1: Empty input
+    if [[ -z "$name" ]]; then
+        print_error "Name cannot be empty. Please provide a valid identifier."
+        print_hint "Example of valid names: 'students', 'order_items', 'user_id', 'created_at'."
+        return 1
+    fi
+
+    # Check 2: Spaces
+    if [[ "$name" =~ [[:space:]] ]]; then
+        print_error "Name contains spaces. Spaces are not allowed."
+        print_hint "Use underscores '_' instead of spaces (e.g. 'first_name' instead of 'first name')."
+        return 1
+    fi
+
+    # Check 3: Length limits (1 to 64 characters)
+    if [[ ${#name} -gt 64 ]]; then
+        print_error "Name is too long (${#name} characters). Maximum allowed length is 64 characters."
+        return 1
+    fi
+
+    # Check 4: Must start with a letter
+    if [[ ! "$name" =~ ^[a-zA-Z] ]]; then
+        print_error "Name must start with an alphabetic letter (a-z or A-Z). You entered: '${name:0:1}'"
+        print_hint "Names cannot start with numbers, underscores, or symbols."
+        return 1
+    fi
+
+    # Check 5: Only letters, numbers, and underscores
+    if [[ ! "$name" =~ ^[a-zA-Z][a-zA-Z0-9_]*$ ]]; then
+        print_error "Name contains forbidden characters. Only letters, numbers, and underscores are allowed."
+        print_hint "Avoid characters like hyphens (-), dots (.), colons (:), slashes (/), or punctuation."
+        return 1
+    fi
+
+    # Check 6: Reserved words
+    local lower_name
+    lower_name=$(echo "$name" | tr '[:upper:]' '[:lower:]')
+    for reserved in "${RESERVED_NAMES[@]}"; do
+        if [[ "$lower_name" == "$reserved" ]]; then
+            print_error "'$name' is a reserved system keyword and cannot be used."
+            print_hint "Choose a more descriptive name, for example '${name}_info' or 'my_${name}'."
+            return 1
+        fi
+    done
+
+    return 0
+}
+
+
+
+
+
+
+
 # Guided prompt for an identifier name with retry loop
 # Arguments:
 #   $1 - Prompt message
