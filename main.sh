@@ -2,6 +2,22 @@
 # ==============================================================================
 # main.sh - Bash Database Management System (DBMS) Entry Point
 # ==============================================================================
+
+# Determine project root directory
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$SCRIPT_DIR" || exit 1
+
+# Export database root storage path
+export DB_ROOT="$SCRIPT_DIR/databases"
+mkdir -p "$DB_ROOT"
+
+# Load modules and libraries
+source "$SCRIPT_DIR/liberaries/colors.sh"
+source "$SCRIPT_DIR/liberaries/validators.sh"
+source "$SCRIPT_DIR/liberaries/ui.sh"
+source "$SCRIPT_DIR/operations/db_options.sh"
+
+
 # Main Application Loop
 main() {
     while true; do
