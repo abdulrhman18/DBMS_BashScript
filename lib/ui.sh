@@ -40,3 +40,5 @@ display_menu() {
     done
     echo ""
 }
+
+echo "this is abdulrhman"
