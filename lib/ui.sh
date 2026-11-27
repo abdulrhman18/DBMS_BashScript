@@ -1,5 +1,12 @@
 #! usr/bin/bash
 
+print_header() {
+    local title="$1"
+    echo -e "\n======================================================================"
+    echo -e "  $title"
+    echo -e "======================================================================"
+}
+
 
 # Prompt user to press enter to return to menu
 pause_for_user() {
@@ -14,14 +21,6 @@ pause_for_user() {
 clear_terminal() {
     clear 2>/dev/null || tput clear 2>/dev/null || echo ""
 }
-
-# Prompt user to press enter to return to menu
-pause_for_user() {
-    echo ""
-    print_prompt "Press [Enter] to continue..."
-    read -r _
-}
-
 
 
 display_menu() {

@@ -1,3 +1,7 @@
+
+# Reserved keywords that cannot be used as database, table, or column names
+RESERVED_NAMES=("schema" "data" "meta" "temp" "databases" "tables" "cancel" "quit" "exit" "null" "select" "insert" "update" "delete" "drop" "create")
+
 validate_identifier_name() {
     local name="$1"
 
