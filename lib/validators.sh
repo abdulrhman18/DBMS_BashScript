@@ -134,3 +134,53 @@ validate_int_range() {
 
     return 0
 }
+
+
+
+# Guided prompt for an integer within a range
+# Arguments:
+#   $1 - Prompt message
+#   $2 - Min value
+#   $3 - Max value
+#   $4 - Allow cancel (1 for yes, 0 for no; default 1)
+# Returns:
+#   Sets global variable `PROMPTED_INT`
+#   Returns 0 on success, 2 on cancel
+prompt_guided_int() {
+    local prompt_msg="$1"
+    local min_val="$2"
+    local max_val="$3"
+    local allow_cancel="${4:-1}"
+    local input_val=""
+
+    while true; do
+        if [[ "$allow_cancel" -eq 1 ]]; then
+            print_prompt "$prompt_msg [$min_val - $max_val] (or 'q' to cancel):"
+        else
+            print_prompt "$prompt_msg [$min_val - $max_val]:"
+        fi
+
+        read -r input_val
+        input_val="$(echo "$input_val" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+
+        if [[ "$allow_cancel" -eq 1 ]]; then
+            if [[ "$input_val" == "q" || "$input_val" == "Q" || "$input_val" == "cancel" ]]; then
+                print_info "Operation cancelled."
+                PROMPTED_INT=""
+                return 2
+            fi
+        fi
+
+        if validate_int_range "$input_val" "$min_val" "$max_val"; then
+            PROMPTED_INT="$input_val"
+            return 0
+        fi
+        echo ""
+    done
+}
+
+
+
+
+
+
