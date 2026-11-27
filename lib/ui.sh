@@ -61,6 +61,49 @@ clear_terminal() {
 }
 
 
+render_ascii_table() {
+    local header="$1" source="$2" title="${3:-}"
+
+    [[ -n $title ]] && print_subheader "$title"
+
+    { echo "$header"; cat "$source"; } | tr -d '\r' | awk -F: '
+    function border(   s, i) {
+        s = "+"
+        for (i = 1; i <= cols; i++) s = s sprintf("%*s+", w[i] + 2, "")
+        gsub(/ /, "-", s)
+        return s
+    }
+    function row(line,   f, s, i) {
+        split(line, f, ":")
+        s = "|"
+        for (i = 1; i <= cols; i++) s = s sprintf(" %-*s |", w[i], f[i])
+        return s
+    }
+    NF {
+        lines[++n] = $0
+        if (n == 1) cols = NF                      # first line is the header
+        for (i = 1; i <= cols; i++)
+            if (length($i) > w[i]) w[i] = length($i)
+    }
+    END {
+        b = border()
+        print b; print row(lines[1]); print b      # header
+
+        if (n == 1) {
+            printf "| %-*s |\n", length(b) - 4, "No records found (Empty set)"
+            print b
+            print "0 rows returned\n"
+        } else {
+            for (r = 2; r <= n; r++) print row(lines[r])
+            print b
+            print (n - 1) " row(s) in set\n"
+        }
+    }'
+}
+
+
+
+
 display_menu() {
     local title="$1"
     shift
