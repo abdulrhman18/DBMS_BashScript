@@ -38,3 +38,43 @@ create_database() {
     pause_for_user
 }
 
+# 2. List Databases
+list_databases() {
+    print_subheader "Available Databases"
+
+    mkdir -p "$DB_ROOT"
+    local db_dirs=()
+
+    # Find directories under DB_ROOT
+    for dir in "$DB_ROOT"/*; do
+        if [[ -d "$dir" ]]; then
+            db_dirs+=("$(basename "$dir")")
+        fi
+    done
+
+    if [[ ${#db_dirs[@]} -eq 0 ]]; then
+        print_warning "No databases found in '$DB_ROOT/'."
+        print_hint "Select '1) Create Database' from the main menu to get started."
+        pause_for_user
+        return 0
+    fi
+
+    # Prepare temporary file for ASCII table rendering
+    local temp_summary
+    temp_summary=$(mktemp)
+
+    for db in "${db_dirs[@]}"; do
+        local table_count=0
+        for tbl in "$DB_ROOT/$db"/*.schema; do
+            if [[ -f "$tbl" ]]; then
+                ((table_count++))
+            fi
+        done
+        echo "$db:$table_count tables:Active" >> "$temp_summary"
+    done
+
+    render_ascii_table "Database Name:Tables Count:Status" "$temp_summary" "Databases Catalog"
+    rm -f "$temp_summary"
+
+    pause_for_user
+}
