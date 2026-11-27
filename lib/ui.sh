@@ -17,13 +17,42 @@ print_success() {
     echo -e "[✓ SUCCESS] $msg"
 }
 
+
+print_error() {
+    local msg="$1"
+    echo -e "[✗ ERROR] $msg"
+}
+
+print_warning() {
+    local msg="$1"
+    echo -e "[! WARNING] $msg"
+}
+
+print_info() {
+    local msg="$1"
+    echo -e "[i INFO] $msg"
+}
+
+print_hint() {
+    local msg="$1"
+    echo -e "    Tip: $msg"
+}
+
+print_prompt() {
+    local msg="$1"
+    echo -ne "$msg "
+}
+
+print_divider() {
+    echo -e "----------------------------------------------------------------------"
+}
+
 # Prompt user to press enter to return to menu
 pause_for_user() {
     echo ""
     print_prompt "Press [Enter] to continue..."
     read -r _
 }
-
 
 
 # Clear terminal screen cleanly
@@ -48,3 +77,6 @@ display_menu() {
     done
     echo ""
 }
+
+
+
