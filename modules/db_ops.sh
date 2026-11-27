@@ -91,7 +91,56 @@ get_all_databases() {
 }
 
 
+# 3. Connect to Database
+connect_database() {
+    print_subheader "Connect to Database"
 
+    get_all_databases
+    if [[ ${#ALL_DATABASES[@]} -eq 0 ]]; then
+        print_warning "No databases exist yet. Please create a database first."
+        pause_for_user
+        return 0
+    fi
+
+    echo -e "Existing Databases:"
+    local idx=1
+    for db in "${ALL_DATABASES[@]}"; do
+        echo -e "  ${idx}) $db"
+        ((idx++))
+    done
+    echo ""
+
+    while true; do
+        print_prompt "Enter database name or number to connect (or 'q' to cancel):"
+        read -r choice
+        choice="$(echo "$choice" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+
+        if [[ "$choice" == "q" || "$choice" == "Q" || "$choice" == "cancel" ]]; then
+            print_info "Connection aborted."
+            return 0
+        fi
+
+        local selected_db=""
+        # Check if choice is a valid number from the list
+        if validate_integer "$choice" && (( choice >= 1 && choice <= ${#ALL_DATABASES[@]} )); then
+            selected_db="${ALL_DATABASES[$((choice - 1))]}"
+        else
+            # Check if user typed the name directly
+            selected_db="$choice"
+        fi
+
+        if [[ -d "$DB_ROOT/$selected_db" && -n "$selected_db" ]]; then
+            print_success "Connected to database: '$selected_db'"
+            # Enter table management submenu
+            table_menu "$selected_db"
+            return 0
+        else
+            print_error "Database '$choice' does not exist."
+            print_hint "Please select a number from 1 to ${#ALL_DATABASES[@]} or type the exact database name."
+            echo ""
+        fi
+    done
+}
 
 
 
