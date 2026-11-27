@@ -7,6 +7,15 @@ print_header() {
     echo -e "======================================================================"
 }
 
+print_subheader() {
+    local subtitle="$1"
+    echo -e "\n--- $subtitle ---"
+}
+
+print_success() {
+    local msg="$1"
+    echo -e "[✓ SUCCESS] $msg"
+}
 
 # Prompt user to press enter to return to menu
 pause_for_user() {
