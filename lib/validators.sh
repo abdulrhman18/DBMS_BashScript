@@ -110,3 +110,27 @@ validate_integer() {
         return 1
     fi
 }
+
+
+# Validate positive integer within optional range
+# Arguments:
+#   $1 - Value
+#   $2 - Min (optional, default 1)
+#   $3 - Max (optional, default unlimited)
+validate_int_range() {
+    local val="$1"
+    local min="${2:-1}"
+    local max="${3:-999999}"
+
+    if ! validate_integer "$val"; then
+        print_error "Value must be a valid integer number. You entered: '$val'"
+        return 1
+    fi
+
+    if (( val < min || val > max )); then
+        print_error "Value must be between $min and $max. You entered: $val"
+        return 1
+    fi
+
+    return 0
+}
