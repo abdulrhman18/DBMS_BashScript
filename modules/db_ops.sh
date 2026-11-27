@@ -78,3 +78,21 @@ list_databases() {
 
     pause_for_user
 }
+
+
+# Helper to get all database names into an array
+get_all_databases() {
+    ALL_DATABASES=()
+    for dir in "$DB_ROOT"/*; do
+        if [[ -d "$dir" ]]; then
+            ALL_DATABASES+=("$(basename "$dir")")
+        fi
+    done
+}
+
+
+
+
+
+
+
