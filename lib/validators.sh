@@ -55,10 +55,6 @@ validate_identifier_name() {
 
 
 
-
-
-
-
 # Guided prompt for an identifier name with retry loop
 # Arguments:
 #   $1 - Prompt message
@@ -100,3 +96,17 @@ prompt_guided_name() {
     done
 }
 
+
+# Validate whether a value is a strict integer
+# Arguments:
+#   $1 - Value to test
+# Returns:
+#   0 if integer, 1 otherwise
+validate_integer() {
+    local val="$1"
+    if [[ "$val" =~ ^-?[0-9]+$ ]]; then
+        return 0
+    else
+        return 1
+    fi
+}
