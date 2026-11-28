@@ -143,5 +143,65 @@ connect_database() {
 }
 
 
+# 4. Drop Database
+drop_database() {
+    print_subheader "Drop (Delete) Database"
+
+    get_all_databases
+    if [[ ${#ALL_DATABASES[@]} -eq 0 ]]; then
+        print_warning "No databases to drop."
+        pause_for_user
+        return 0
+    fi
+
+    echo -e "Existing Databases:"
+    local idx=1
+    for db in "${ALL_DATABASES[@]}"; do
+        echo -e "  ${idx}) $db"
+        ((idx++))
+    done
+    echo ""
+
+    while true; do
+        print_prompt "Enter database name or number to DROP (or 'q' to cancel):"
+        read -r choice
+        choice="$(echo "$choice" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+
+        if [[ "$choice" == "q" || "$choice" == "Q" || "$choice" == "cancel" ]]; then
+            print_info "Drop operation cancelled."
+            return 0
+        fi
+
+        local selected_db=""
+        if validate_integer "$choice" && (( choice >= 1 && choice <= ${#ALL_DATABASES[@]} )); then
+            selected_db="${ALL_DATABASES[$((choice - 1))]}"
+        else
+            selected_db="$choice"
+        fi
+
+        if [[ -d "$DB_ROOT/$selected_db" && -n "$selected_db" ]]; then
+            print_warning "You are about to permanently delete database '$selected_db' and ALL its tables/data!"
+            print_prompt "To confirm, please type the exact database name '$selected_db' (or anything else to cancel):"
+            read -r confirm_name
+            confirm_name="$(echo "$confirm_name" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+
+            if [[ "$confirm_name" == "$selected_db" ]]; then
+                if rm -rf "$DB_ROOT/$selected_db"; then
+                    print_success "Database '$selected_db' was dropped successfully."
+                else
+                    print_error "Failed to drop database '$selected_db'."
+                fi
+            else
+                print_info "Confirmation failed. Drop operation aborted."
+            fi
+            pause_for_user
+            return 0
+        else
+            print_error "Database '$choice' does not exist."
+            print_hint "Please select a number from 1 to ${#ALL_DATABASES[@]} or enter the exact name."
+            echo ""
+        fi
+    done
+}
 
 
