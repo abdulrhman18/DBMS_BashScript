@@ -221,3 +221,88 @@ prompt_confirmation() {
         esac
     done
 }
+
+
+
+# Check if value contains the data separator (colon ':')
+# Arguments:
+#   $1 - Value
+#   $2 - Separator character (default ':')
+contains_delimiter() {
+    local val="$1"
+    local delim="${2:-:}"
+    if [[ "$val" == *"$delim"* ]]; then
+        return 0
+    else
+        return 1
+    fi
+}
+
+
+
+
+# Validate single column value according to type and constraints
+# Arguments:
+#   $1 - Value to validate
+#   $2 - Data type ("int" or "string")
+#   $3 - Is Primary Key ("PK" or "none")
+#   $4 - Column name
+#   $5 - Table data file path
+#   $6 - Column 1-based index
+#   $7 - Exclude record line number (optional, for updates)
+validate_column_value() {
+    local val="$1"
+    local dtype="$2"
+    local is_pk="$3"
+    local col_name="$4"
+    local data_file="$5"
+    local col_index="$6"
+    local exclude_line="${7:-0}"
+
+    # Constraint Check 1: Primary Key cannot be null/empty
+    if [[ "$is_pk" == "PK" && -z "$val" ]]; then
+        print_error "Primary Key constraint violated: Column '$col_name' is PRIMARY KEY and cannot be empty."
+        print_hint "Every record must have a non-empty, unique primary key value."
+        return 1
+    fi
+
+    # Check 2: Delimiter check
+    if contains_delimiter "$val" ":"; then
+        print_error "Value contains forbidden character ':'. The colon ':' is reserved as data delimiter."
+        print_hint "Please remove the colon ':' or replace it with a dash '-' or underscore '_'."
+        return 1
+    fi
+
+    # Check 3: Data type check
+    if [[ "$dtype" == "int" ]]; then
+        # Allow empty if not PK (optional column), but if provided, must be int
+        if [[ -n "$val" ]]; then
+            if ! validate_integer "$val"; then
+                print_error "Type mismatch: Column '$col_name' expects an integer (e.g., 10, 42, -5)."
+                print_hint "You entered '$val', which is not a valid integer."
+                return 1
+            fi
+        fi
+    fi
+
+    # Constraint Check 4: Primary Key Uniqueness
+    if [[ "$is_pk" == "PK" && -f "$data_file" ]]; then
+        local match_count=0
+        if [[ "$exclude_line" -gt 0 ]]; then
+            # Exclude current line during update
+            match_count=$(awk -F: -v col="$col_index" -v target="$val" -v ex="$exclude_line" \
+                'NF > 0 && NR != ex && $col == target { count++ } END { print count+0 }' "$data_file")
+        else
+            match_count=$(awk -F: -v col="$col_index" -v target="$val" \
+                'NF > 0 && $col == target { count++ } END { print count+0 }' "$data_file")
+        fi
+
+        if [[ "$match_count" -gt 0 ]]; then
+            print_error "Unique constraint violated: Primary Key '$val' already exists in column '$col_name'."
+            print_hint "Primary Key must be unique across all rows in table. Please enter a different value."
+            return 1
+        fi
+    fi
+
+    return 0
+}
