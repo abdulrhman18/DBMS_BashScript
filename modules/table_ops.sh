@@ -329,7 +329,7 @@ show_table_schema() {
     rm -f "$temp_schema"
 
     pause_for_user
-<<<<<<< HEAD
+
 }
 
 
@@ -391,8 +391,3 @@ drop_table() {
 }
 
 
-
-
-=======
-}
->>>>>>> ff5eb9733f2390a95e07c9e5f9a508ea40134654
