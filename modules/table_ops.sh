@@ -193,3 +193,64 @@ create_table() {
     pause_for_user
 }
 
+# 2. List Tables
+list_tables() {
+    local db_name="$1"
+    local db_path="$DB_ROOT/$db_name"
+
+    print_subheader "Tables in Database [$db_name]"
+
+    get_all_tables "$db_name"
+    if [[ ${#ALL_TABLES[@]} -eq 0 ]]; then
+        print_warning "No tables found in database '$db_name'."
+        print_hint "Select '1) Create Table' to create your first table."
+        pause_for_user
+        return 0
+    fi
+
+    local temp_summary
+    temp_summary=$(mktemp)
+
+    for tbl in "${ALL_TABLES[@]}"; do
+        local schema_file="$db_path/$tbl.schema"
+        local data_file="$db_path/$tbl.data"
+
+        local col_line=""
+        local pk_line=""
+        if [[ -f "$schema_file" ]]; then
+            col_line=$(sed -n '1p' "$schema_file" | tr -d '\r')
+            pk_line=$(sed -n '3p' "$schema_file" | tr -d '\r')
+        fi
+
+        # Count columns
+        local col_count=0
+        if [[ -n "$col_line" ]]; then
+            col_count=$(awk -F: '{print NF}' <<< "$col_line")
+        fi
+
+        # Find PK column name
+        local pk_col="None"
+        local -a cols pks
+        IFS=':' read -ra cols <<< "$col_line"
+        IFS=':' read -ra pks <<< "$pk_line"
+        for ((idx=0; idx<${#pks[@]}; idx++)); do
+            if [[ "${pks[$idx]}" == "PK" ]]; then
+                pk_col="${cols[$idx]}"
+                break
+            fi
+        done
+
+        # Count rows in data file
+        local row_count=0
+        if [[ -f "$data_file" ]]; then
+            row_count=$(awk 'NF > 0 { count++ } END { print count+0 }' "$data_file")
+        fi
+
+        echo "$tbl:$col_count:$row_count:$pk_col" >> "$temp_summary"
+    done
+
+    render_ascii_table "Table Name:Columns:Records:Primary Key" "$temp_summary" "Tables Catalog"
+    rm -f "$temp_summary"
+
+    pause_for_user
+}
