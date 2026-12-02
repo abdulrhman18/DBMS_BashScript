@@ -309,48 +309,6 @@ validate_column_value() {
 
 
 
-# Prompt for confirmation (yes/no)
-# Arguments:
-#   $1 - Question
-#   $2 - Default answer (y or n, default n)
-# Returns:
-#   0 if user confirmed yes, 1 if user chose no
-prompt_confirmation() {
-    local question="$1"
-    local default_ans="${2:-n}"
-    local answer=""
-
-    while true; do
-        if [[ "$default_ans" == "y" ]]; then
-            print_prompt "$question [Y/n]:"
-        else
-            print_prompt "$question [y/N]:"
-        fi
-
-        read -r answer
-        answer="$(echo "$answer" | tr '[:upper:]' '[:lower:]' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
-
-        # Handle empty answer by using default
-        if [[ -z "$answer" ]]; then
-            answer="$default_ans"
-        fi
-
-        case "$answer" in
-            y|yes)
-                return 0
-                ;;
-            n|no|q|cancel)
-                return 1
-                ;;
-            *)
-                print_error "Invalid response '$answer'. Please enter 'yes' (y) or 'no' (n)."
-                ;;
-        esac
-    done
-}
-
-
-
 
 
 
