@@ -254,3 +254,79 @@ list_tables() {
 
     pause_for_user
 }
+
+# 3. Show Table Schema Details
+show_table_schema() {
+    local db_name="$1"
+    local db_path="$DB_ROOT/$db_name"
+
+    print_subheader "Inspect Table Schema in [$db_name]"
+
+    get_all_tables "$db_name"
+    if [[ ${#ALL_TABLES[@]} -eq 0 ]]; then
+        print_warning "No tables found in database '$db_name'."
+        pause_for_user
+        return 0
+    fi
+
+    echo -e "Select Table:"
+    local idx=1
+    for tbl in "${ALL_TABLES[@]}"; do
+        echo -e "  ${idx}) $tbl"
+        ((idx++))
+    done
+    echo ""
+
+    local selected_tbl=""
+    while true; do
+        print_prompt "Enter table number or name (or 'q' to cancel):"
+        read -r choice
+        choice="$(echo "$choice" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+
+        if [[ "$choice" == "q" || "$choice" == "Q" || "$choice" == "cancel" ]]; then
+            return 0
+        fi
+
+        if validate_integer "$choice" && (( choice >= 1 && choice <= ${#ALL_TABLES[@]} )); then
+            selected_tbl="${ALL_TABLES[$((choice - 1))]}"
+            break
+        elif [[ -f "$db_path/$choice.schema" ]]; then
+            selected_tbl="$choice"
+            break
+        else
+            print_error "Table '$choice' not found. Please choose a valid table."
+        fi
+    done
+
+    local schema_file="$db_path/$selected_tbl.schema"
+    local col_line
+    local type_line
+    local pk_line
+    col_line=$(sed -n '1p' "$schema_file" | tr -d '\r')
+    type_line=$(sed -n '2p' "$schema_file" | tr -d '\r')
+    pk_line=$(sed -n '3p' "$schema_file" | tr -d '\r')
+
+    local -a cols types pks
+    IFS=':' read -ra cols <<< "$col_line"
+    IFS=':' read -ra types <<< "$type_line"
+    IFS=':' read -ra pks <<< "$pk_line"
+
+    local temp_schema
+    temp_schema=$(mktemp)
+
+    for ((i=0; i<${#cols[@]}; i++)); do
+        local cidx=$((i + 1))
+        local cname="${cols[$i]}"
+        local ctype="${types[$i]}"
+        local constraint="Standard"
+        if [[ "${pks[$i]}" == "PK" ]]; then
+            constraint="PRIMARY KEY (Unique, Not Null)"
+        fi
+        echo "$cidx:$cname:$ctype:$constraint" >> "$temp_schema"
+    done
+
+    render_ascii_table "Col #:Column Name:Data Type:Constraint" "$temp_schema" "Schema for '$selected_tbl'"
+    rm -f "$temp_schema"
+
+    pause_for_user
+}
