@@ -134,3 +134,143 @@ insert_record() {
     pause_for_user
 }
 
+
+
+# 2. Select Records
+select_records() {
+    local db_name="$1"
+    local db_path="$DB_ROOT/$db_name"
+
+    print_subheader "Select / Query Records"
+
+    if ! choose_table "$db_name"; then
+        pause_for_user
+        return 0
+    fi
+    local tbl="$SELECTED_TABLE"
+    local schema_file="$db_path/$tbl.schema"
+    local data_file="$db_path/$tbl.data"
+
+    local col_line
+    col_line=$(sed -n '1p' "$schema_file" | tr -d '\r')
+    local -a cols
+    IFS=':' read -ra cols <<< "$col_line"
+
+    echo ""
+    echo -e "Select Query Mode:"
+    echo -e "  1) Select All Records"
+    echo -e "  2) Filter Records (WHERE Column = Value)"
+    echo -e "  3) Select Specific Columns"
+    echo -e "  4) Back"
+    echo ""
+
+    local query_choice=""
+    while true; do
+        print_prompt "Choose query mode [1 - 4]:"
+        read -r query_choice
+        query_choice="$(echo "$query_choice" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+
+        case "$query_choice" in
+            1)
+                # Select All
+                render_ascii_table "$col_line" "$data_file" "All Records in '$tbl'"
+                break
+                ;;
+            2)
+                # Filter by Column
+                echo -e "\nSelect column to filter on:"
+                for ((i=0; i<${#cols[@]}; i++)); do
+                    echo -e "  $((i + 1))) ${cols[$i]}"
+                done
+                echo ""
+
+                local filter_col_idx=""
+                while true; do
+                    print_prompt "Enter column number [1 - ${#cols[@]}]:"
+                    read -r filter_col_idx
+                    filter_col_idx="$(echo "$filter_col_idx" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+                    if validate_int_range "$filter_col_idx" 1 "${#cols[@]}"; then
+                        break
+                    fi
+                done
+
+                local filter_col_name="${cols[$((filter_col_idx - 1))]}"
+                print_prompt "Enter value to match for '$filter_col_name':"
+                read -r search_val
+                search_val="$(echo "$search_val" | tr -d '\r')"
+
+                local temp_filtered
+                temp_filtered=$(mktemp)
+                awk -F: -v col="$filter_col_idx" -v target="$search_val" \
+                    '($col == target) { print $0 }' "$data_file" > "$temp_filtered"
+
+                render_ascii_table "$col_line" "$temp_filtered" "Results: WHERE $filter_col_name = '$search_val'"
+                rm -f "$temp_filtered"
+                break
+                ;;
+            3)
+                # Specific Columns
+                echo -e "\nAvailable columns:"
+                for ((i=0; i<${#cols[@]}; i++)); do
+                    echo -e "  $((i + 1))) ${cols[$i]}"
+                done
+                echo ""
+
+                print_info "Enter comma-separated column numbers (e.g. 1,3 or 2,4):"
+                local col_picks=""
+                local valid_picks=()
+                while true; do
+                    print_prompt "Columns to select:"
+                    read -r col_picks
+                    valid_picks=()
+                    local has_error=0
+
+                    IFS=',' read -ra raw_picks <<< "$col_picks"
+                    for p in "${raw_picks[@]}"; do
+                        p="$(echo "$p" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+                        if ! validate_int_range "$p" 1 "${#cols[@]}"; then
+                            has_error=1
+                            break
+                        fi
+                        valid_picks+=("$p")
+                    done
+
+                    if [[ "$has_error" -eq 0 && ${#valid_picks[@]} -gt 0 ]]; then
+                        break
+                    fi
+                    print_error "Invalid column selection. Please enter numbers between 1 and ${#cols[@]} separated by commas."
+                done
+
+                # Construct projected header
+                local proj_hdr=""
+                local cut_indices=""
+                for ((k=0; k<${#valid_picks[@]}; k++)); do
+                    local p="${valid_picks[$k]}"
+                    local name="${cols[$((p - 1))]}"
+                    if [[ $k -eq 0 ]]; then
+                        proj_hdr="$name"
+                        cut_indices="$p"
+                    else
+                        proj_hdr="$proj_hdr:$name"
+                        cut_indices="$cut_indices,$p"
+                    fi
+                done
+
+                local temp_projected
+                temp_projected=$(mktemp)
+                cut -d: -f"$cut_indices" "$data_file" > "$temp_projected"
+                render_ascii_table "$proj_hdr" "$temp_projected" "Projected Columns ($proj_hdr)"
+                rm -f "$temp_projected"
+                break
+                ;;
+            4|q|cancel)
+                return 0
+                ;;
+            *)
+                print_error "Invalid selection. Please choose an option from 1 to 4."
+                ;;
+        esac
+    done
+
+    pause_for_user
+}
