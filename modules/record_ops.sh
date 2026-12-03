@@ -557,3 +557,51 @@ delete_record() {
 
     pause_for_user
 }
+
+
+# Table Management Submenu
+table_menu() {
+    local db_name="$1"
+
+    while true; do
+        clear_terminal
+        local options=(
+            "Create Table"
+            "List Tables"
+            "Show Table Schema"
+            "Drop Table"
+            "Insert Record"
+            "Select Records"
+            "Update Record"
+            "Delete Record"
+            "Disconnect (Return to Main Menu)"
+        )
+        display_menu "Database: [$db_name] - Table & Data Management" "${options[@]}"
+
+        print_prompt "Enter choice [1 - 9]:"
+        read -r t_choice
+        t_choice="$(echo "$t_choice" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+
+        case "$t_choice" in
+            1) create_table "$db_name" ;;
+            2) list_tables "$db_name" ;;
+            3) show_table_schema "$db_name" ;;
+            4) drop_table "$db_name" ;;
+            5) insert_record "$db_name" ;;
+            6) select_records "$db_name" ;;
+            7) update_record "$db_name" ;;
+            8) delete_record "$db_name" ;;
+            9|q|exit|quit)
+                print_info "Disconnecting from database '$db_name'..."
+                break
+                ;;
+            *)
+                print_error "Invalid selection '$t_choice'. Please choose a number from 1 to 9."
+                pause_for_user
+                ;;
+        esac
+    done
+}
+
+
+
