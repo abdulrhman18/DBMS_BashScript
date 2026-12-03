@@ -456,3 +456,104 @@ update_record() {
 
     pause_for_user
 }
+
+
+# 4. Delete Record
+delete_record() {
+    local db_name="$1"
+    local db_path="$DB_ROOT/$db_name"
+
+    print_subheader "Delete Records from Table"
+
+    if ! choose_table "$db_name"; then
+        pause_for_user
+        return 0
+    fi
+    local tbl="$SELECTED_TABLE"
+    local schema_file="$db_path/$tbl.schema"
+    local data_file="$db_path/$tbl.data"
+
+    local col_line
+    col_line=$(sed -n '1p' "$schema_file" | tr -d '\r')
+    local -a cols
+    IFS=':' read -ra cols <<< "$col_line"
+
+    echo ""
+    echo -e "Delete Options:"
+    echo -e "  1) Delete by Condition (WHERE Column = Value)"
+    echo -e "  2) Delete ALL Records (Truncate Table)"
+    echo -e "  3) Cancel"
+    echo ""
+
+    local del_choice=""
+    while true; do
+        print_prompt "Choose deletion mode [1 - 3]:"
+        read -r del_choice
+        del_choice="$(echo "$del_choice" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+
+        case "$del_choice" in
+            1)
+                # Delete by condition
+                echo -e "\nSelect column to match for deletion:"
+                for ((i=0; i<${#cols[@]}; i++)); do
+                    echo -e "  $((i + 1))) ${cols[$i]}"
+                done
+                echo ""
+
+                local del_col_idx=""
+                while true; do
+                    print_prompt "Enter column number [1 - ${#cols[@]}]:"
+                    read -r del_col_idx
+                    del_col_idx="$(echo "$del_col_idx" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+                    if validate_int_range "$del_col_idx" 1 "${#cols[@]}"; then
+                        break
+                    fi
+                done
+
+                local del_col_name="${cols[$((del_col_idx - 1))]}"
+                print_prompt "Enter value of '$del_col_name' to delete:"
+                read -r del_val
+                del_val="$(echo "$del_val" | tr -d '\r')"
+
+                local match_count
+                match_count=$(awk -F: -v col="$del_col_idx" -v target="$del_val" '$col == target { count++ } END { print count+0 }' "$data_file")
+
+                if [[ "$match_count" -eq 0 ]]; then
+                    print_warning "No records found matching $del_col_name = '$del_val'."
+                    break
+                fi
+
+                print_warning "Found $match_count record(s) matching $del_col_name = '$del_val'."
+                if prompt_confirmation "Are you sure you want to delete these $match_count record(s)?" "n"; then
+                    local temp_del
+                    temp_del=$(mktemp)
+                    awk -F: -v col="$del_col_idx" -v target="$del_val" '$col != target' "$data_file" > "$temp_del"
+                    mv "$temp_del" "$data_file"
+                    print_success "Successfully deleted $match_count record(s)."
+                else
+                    print_info "Deletion cancelled."
+                fi
+                break
+                ;;
+            2)
+                # Truncate
+                print_warning "You are about to delete ALL records in table '$tbl'!"
+                if prompt_confirmation "Are you absolutely sure you want to empty the table?" "n"; then
+                    > "$data_file"
+                    print_success "Table '$tbl' has been truncated. All records deleted."
+                else
+                    print_info "Truncate cancelled."
+                fi
+                break
+                ;;
+            3|q|cancel)
+                return 0
+                ;;
+            *)
+                print_error "Invalid choice. Please choose 1, 2, or 3."
+                ;;
+        esac
+    done
+
+    pause_for_user
+}
