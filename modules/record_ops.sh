@@ -274,3 +274,185 @@ select_records() {
 
     pause_for_user
 }
+
+
+
+# 3. Update Record
+update_record() {
+    local db_name="$1"
+    local db_path="$DB_ROOT/$db_name"
+
+    print_subheader "Update Record in Table"
+
+    if ! choose_table "$db_name"; then
+        pause_for_user
+        return 0
+    fi
+    local tbl="$SELECTED_TABLE"
+    local schema_file="$db_path/$tbl.schema"
+    local data_file="$db_path/$tbl.data"
+
+    local col_line
+    local type_line
+    local pk_line
+    col_line=$(sed -n '1p' "$schema_file" | tr -d '\r')
+    type_line=$(sed -n '2p' "$schema_file" | tr -d '\r')
+    pk_line=$(sed -n '3p' "$schema_file" | tr -d '\r')
+
+    local -a cols types pks
+    IFS=':' read -ra cols <<< "$col_line"
+    IFS=':' read -ra types <<< "$type_line"
+    IFS=':' read -ra pks <<< "$pk_line"
+
+    # Identify Primary Key column index if present
+    local pk_index=1
+    for ((i=0; i<${#pks[@]}; i++)); do
+        if [[ "${pks[$i]}" == "PK" ]]; then
+            pk_index=$((i + 1))
+            break
+        fi
+    done
+    local pk_col_name="${cols[$((pk_index - 1))]}"
+
+    echo -e "Select search column to locate record to update:"
+    for ((i=0; i<${#cols[@]}; i++)); do
+        local tag=""
+        if [[ "${pks[$i]}" == "PK" ]]; then
+            tag=" (PRIMARY KEY - Recommended)"
+        fi
+        echo -e "  $((i + 1))) ${cols[$i]}$tag"
+    done
+    echo ""
+
+    local search_col_idx=""
+    while true; do
+        print_prompt "Enter column number [1 - ${#cols[@]}] (Default $pk_index):"
+        read -r search_col_idx
+        search_col_idx="$(echo "$search_col_idx" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+
+        if [[ -z "$search_col_idx" ]]; then
+            search_col_idx="$pk_index"
+            break
+        fi
+
+        if [[ "$search_col_idx" == "q" || "$search_col_idx" == "cancel" ]]; then
+            return 0
+        fi
+
+        if validate_int_range "$search_col_idx" 1 "${#cols[@]}"; then
+            break
+        fi
+    done
+
+    local search_col_name="${cols[$((search_col_idx - 1))]}"
+    print_prompt "Enter value for '$search_col_name' to search for:"
+    read -r match_val
+    match_val="$(echo "$match_val" | tr -d '\r')"
+
+    # Find matching lines (line numbers)
+    local match_lines=()
+    while IFS= read -r line_num; do
+        if [[ -n "$line_num" ]]; then
+            match_lines+=("$line_num")
+        fi
+    done < <(awk -F: -v col="$search_col_idx" -v target="$match_val" '$col == target { print NR }' "$data_file")
+
+    if [[ ${#match_lines[@]} -eq 0 ]]; then
+        print_warning "No records found where $search_col_name = '$match_val'."
+        pause_for_user
+        return 0
+    fi
+
+    print_info "Found ${#match_lines[@]} record(s) matching your condition."
+
+    # Process each matched record
+    local temp_file
+    temp_file=$(mktemp)
+    cp "$data_file" "$temp_file"
+
+    local updated_count=0
+
+    for lnum in "${match_lines[@]}"; do
+        local old_line
+        old_line=$(sed -n "${lnum}p" "$data_file" | tr -d '\r')
+        local -a old_vals
+        IFS=':' read -ra old_vals <<< "$old_line"
+
+        echo -e "\n Current Record (Row $lnum): "
+        for ((k=0; k<${#cols[@]}; k++)); do
+            echo -e "  ${cols[$k]}: ${old_vals[$k]}"
+        done
+        echo ""
+
+        if ! prompt_confirmation "Do you want to update this record?" "y"; then
+            print_info "Skipping row $lnum."
+            continue
+        fi
+
+        local new_vals=()
+        local aborted=0
+        for ((c=0; c<${#cols[@]}; c++)); do
+            local cidx=$((c + 1))
+            local cname="${cols[$c]}"
+            local ctype="${types[$c]}"
+            local is_pk="${pks[$c]}"
+            local cur_val="${old_vals[$c]}"
+
+            while true; do
+                print_prompt "New value for '$cname' [Current: '$cur_val'] (Press Enter to keep):"
+                read -r new_input
+                new_input="$(echo "$new_input" | tr -d '\r')"
+
+                # Cancel
+                if [[ "$new_input" == "q" || "$new_input" == "cancel" ]]; then
+                    print_info "Update cancelled for this row."
+                    aborted=1
+                    break 2
+                fi
+
+                # If user pressed enter, keep current value
+                if [[ -z "$new_input" ]]; then
+                    new_vals+=("$cur_val")
+                    break
+                fi
+
+                # Validate new value against constraints (excluding current line for PK uniqueness)
+                if validate_column_value "$new_input" "$ctype" "$is_pk" "$cname" "$temp_file" "$cidx" "$lnum"; then
+                    new_vals+=("$new_input")
+                    break
+                fi
+                echo ""
+            done
+        done
+
+        if [[ "$aborted" -eq 0 ]]; then
+            # Construct updated line
+            local updated_row=""
+            for ((v=0; v<${#new_vals[@]}; v++)); do
+                if [[ $v -eq 0 ]]; then
+                    updated_row="${new_vals[$v]}"
+                else
+                    updated_row="$updated_row:${new_vals[$v]}"
+                fi
+            done
+
+            # Replace line in temp_file using awk safely
+            awk -v target_line="$lnum" -v new_content="$updated_row" '
+                NR == target_line { print new_content; next }
+                { print $0 }
+            ' "$temp_file" > "${temp_file}.swp" && mv "${temp_file}.swp" "$temp_file"
+
+            ((updated_count++))
+        fi
+    done
+
+    if [[ "$updated_count" -gt 0 ]]; then
+        mv "$temp_file" "$data_file"
+        print_success "Successfully updated $updated_count record(s) in '$tbl'!"
+    else
+        rm -f "$temp_file"
+        print_info "No records were modified."
+    fi
+
+    pause_for_user
+}
