@@ -160,13 +160,12 @@ select_records() {
     echo -e "Select Query Mode:"
     echo -e "  1) Select All Records"
     echo -e "  2) Filter Records (WHERE Column = Value)"
-    echo -e "  3) Select Specific Columns"
-    echo -e "  4) Back"
+    echo -e "  3) Back"
     echo ""
 
     local query_choice=""
     while true; do
-        print_prompt "Choose query mode [1 - 4]:"
+        print_prompt "Choose query mode [1 - 3]:"
         read -r query_choice
         query_choice="$(echo "$query_choice" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
 
@@ -208,62 +207,8 @@ select_records() {
                 rm -f "$temp_filtered"
                 break
                 ;;
-            3)
-                # Specific Columns
-                echo -e "\nAvailable columns:"
-                for ((i=0; i<${#cols[@]}; i++)); do
-                    echo -e "  $((i + 1))) ${cols[$i]}"
-                done
-                echo ""
-
-                print_info "Enter comma-separated column numbers (e.g. 1,3 or 2,4):"
-                local col_picks=""
-                local valid_picks=()
-                while true; do
-                    print_prompt "Columns to select:"
-                    read -r col_picks
-                    valid_picks=()
-                    local has_error=0
-
-                    IFS=',' read -ra raw_picks <<< "$col_picks"
-                    for p in "${raw_picks[@]}"; do
-                        p="$(echo "$p" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
-                        if ! validate_int_range "$p" 1 "${#cols[@]}"; then
-                            has_error=1
-                            break
-                        fi
-                        valid_picks+=("$p")
-                    done
-
-                    if [[ "$has_error" -eq 0 && ${#valid_picks[@]} -gt 0 ]]; then
-                        break
-                    fi
-                    print_error "Invalid column selection. Please enter numbers between 1 and ${#cols[@]} separated by commas."
-                done
-
-                # Construct projected header
-                local proj_hdr=""
-                local cut_indices=""
-                for ((k=0; k<${#valid_picks[@]}; k++)); do
-                    local p="${valid_picks[$k]}"
-                    local name="${cols[$((p - 1))]}"
-                    if [[ $k -eq 0 ]]; then
-                        proj_hdr="$name"
-                        cut_indices="$p"
-                    else
-                        proj_hdr="$proj_hdr:$name"
-                        cut_indices="$cut_indices,$p"
-                    fi
-                done
-
-                local temp_projected
-                temp_projected=$(mktemp)
-                cut -d: -f"$cut_indices" "$data_file" > "$temp_projected"
-                render_ascii_table "$proj_hdr" "$temp_projected" "Projected Columns ($proj_hdr)"
-                rm -f "$temp_projected"
-                break
-                ;;
-            4|q|cancel)
+           
+            3|q|cancel)
                 return 0
                 ;;
             *)
