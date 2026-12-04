@@ -26,7 +26,7 @@ A lightweight, robust, menu-driven Relational Database Management System develop
 
 ---
 
-## 🚀 Quick Start (Running on Red Hat)
+## 🚀 Quick Start
 
 1. **Extract the archive (if not already extracted):**
    ```bash
@@ -34,12 +34,7 @@ A lightweight, robust, menu-driven Relational Database Management System develop
    cd bash-dbms
    ```
 
-2. **Grant execution permissions:**
-   ```bash
-   chmod +x main.sh tests/*.sh
-   ```
-
-3. **Launch the application:**
+2. **Launch the application:**
    ```bash
    ./main.sh
    ```
