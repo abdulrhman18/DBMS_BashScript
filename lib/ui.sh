@@ -110,12 +110,12 @@ display_menu() {
     local options=("$@")
 
     print_header "$title"
-    echo -e "${CLR_DIM}Select an option by entering its number:${CLR_RESET}"
+    echo -e "Select an option by entering its number:"
     echo ""
 
     local idx=1
     for opt in "${options[@]}"; do
-        echo -e "  ${CLR_BOLD}${CLR_CYAN}${idx})${CLR_RESET} $opt"
+        echo -e "  ${idx}) $opt"
         ((idx++))
     done
     echo ""
