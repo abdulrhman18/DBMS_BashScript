@@ -1,4 +1,4 @@
-#!/usr/bin/bash
+#!/usr/bin/env bash
 # ==============================================================================
 # modules/db_ops.sh - Database Management Operations
 # ==============================================================================
@@ -79,7 +79,6 @@ list_databases() {
     pause_for_user
 }
 
-
 # Helper to get all database names into an array
 get_all_databases() {
     ALL_DATABASES=()
@@ -89,7 +88,6 @@ get_all_databases() {
         fi
     done
 }
-
 
 # 3. Connect to Database
 connect_database() {
@@ -121,12 +119,22 @@ connect_database() {
         fi
 
         local selected_db=""
+
+        if [[ "$choice" =~ ^-?0[0-9]+$ ]]; then
+            print_error "Please type the number without a leading zero (for example 8, not 08)."
+            continue                      # ask the question again
+        fi
+
         # Check if choice is a valid number from the list
-        if validate_integer "$choice" && (( choice >= 1 && choice <= ${#ALL_DATABASES[@]} )); then
+        # a number must be 1-9 followed by digits (no leading zero) and inside the list
+        if [[ "$choice" =~ ^[1-9][0-9]{0,5}$ ]] && (( choice <= ${#ALL_DATABASES[@]} )); then
             selected_db="${ALL_DATABASES[$((choice - 1))]}"
         else
-            # Check if user typed the name directly
-            selected_db="$choice"
+            # a typed name is accepted ONLY if it is exactly one of the existing databases
+            local name
+            for name in "${ALL_DATABASES[@]}"; do
+                [[ "$name" == "$choice" ]] && selected_db="$name"
+            done
         fi
 
         if [[ -d "$DB_ROOT/$selected_db" && -n "$selected_db" ]]; then
@@ -141,7 +149,6 @@ connect_database() {
         fi
     done
 }
-
 
 # 4. Drop Database
 drop_database() {
@@ -173,20 +180,35 @@ drop_database() {
         fi
 
         local selected_db=""
-        if validate_integer "$choice" && (( choice >= 1 && choice <= ${#ALL_DATABASES[@]} )); then
-            selected_db="${ALL_DATABASES[$((choice - 1))]}"
-        else
-            selected_db="$choice"
+
+        if [[ "$choice" =~ ^-?0[0-9]+$ ]]; then
+            print_error "Please type the number without a leading zero (for example 8, not 08)."
+            continue                      # ask the question again
         fi
 
-        if [[ -d "$DB_ROOT/$selected_db" && -n "$selected_db" ]]; then
+        # CHANGED (1/3): a number must be 1-9 followed by digits (no leading zero), and within the list.
+        if [[ "$choice" =~ ^[1-9][0-9]{0,5}$ ]] && (( choice <= ${#ALL_DATABASES[@]} )); then
+            selected_db="${ALL_DATABASES[$((choice - 1))]}"
+        else
+            # CHANGED (2/3): a typed name is accepted ONLY if it is exactly one of the existing databases.
+            # "../victim", "..", "./shop", "shop/" are not in the list, so they stay empty.
+            local name
+            for name in "${ALL_DATABASES[@]}"; do
+                [[ "$name" == "$choice" ]] && selected_db="$name"
+            done
+        fi
+
+        if [[ -n "$selected_db" && -d "$DB_ROOT/$selected_db" ]]; then
             print_warning "You are about to permanently delete database '$selected_db' and ALL its tables/data!"
             print_prompt "To confirm, please type the exact database name '$selected_db' (or anything else to cancel):"
             read -r confirm_name
             confirm_name="$(echo "$confirm_name" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
 
             if [[ "$confirm_name" == "$selected_db" ]]; then
-                if rm -rf "$DB_ROOT/$selected_db"; then
+                # CHANGED (3/3): last safety check right before deleting
+                if [[ "$selected_db" == "." || "$selected_db" == ".." || "$selected_db" == */* ]]; then
+                    print_error "Unsafe database name. Nothing was deleted."
+                elif rm -rf "${DB_ROOT:?}/$selected_db"; then
                     print_success "Database '$selected_db' was dropped successfully."
                 else
                     print_error "Failed to drop database '$selected_db'."
@@ -203,5 +225,3 @@ drop_database() {
         fi
     done
 }
-
-

@@ -1,7 +1,16 @@
+#!/usr/bin/env bash
+# ==============================================================================
+# lib/validators.sh - Input Validation and Guided Prompt Helpers
+# ==============================================================================
 
 # Reserved keywords that cannot be used as database, table, or column names
 RESERVED_NAMES=("schema" "data" "meta" "temp" "databases" "tables" "cancel" "quit" "exit" "null" "select" "insert" "update" "delete" "drop" "create")
 
+# Validate a generic identifier (database name, table name, column name)
+# Arguments:
+#   $1 - Identifier string
+# Returns:
+#   0 if valid, 1 if invalid (and prints specific error message)
 validate_identifier_name() {
     local name="$1"
 
@@ -53,8 +62,6 @@ validate_identifier_name() {
     return 0
 }
 
-
-
 # Guided prompt for an identifier name with retry loop
 # Arguments:
 #   $1 - Prompt message
@@ -96,7 +103,6 @@ prompt_guided_name() {
     done
 }
 
-
 # Validate whether a value is a strict integer
 # Arguments:
 #   $1 - Value to test
@@ -111,7 +117,6 @@ validate_integer() {
     fi
 }
 
-
 # Validate positive integer within optional range
 # Arguments:
 #   $1 - Value
@@ -122,8 +127,8 @@ validate_int_range() {
     local min="${2:-1}"
     local max="${3:-999999}"
 
-    if ! validate_integer "$val"; then
-        print_error "Value must be a valid integer number. You entered: '$val'"
+    if [[ "$val" =~ ^-?0[0-9]+$ ]]; then
+        print_error "Please type the number without a leading zero You entered: '$val'"
         return 1
     fi
 
@@ -134,8 +139,6 @@ validate_int_range() {
 
     return 0
 }
-
-
 
 # Guided prompt for an integer within a range
 # Arguments:
@@ -179,8 +182,19 @@ prompt_guided_int() {
     done
 }
 
-
-
+# Check if value contains the data separator (colon ':')
+# Arguments:
+#   $1 - Value
+#   $2 - Separator character (default ':')
+contains_delimiter() {
+    local val="$1"
+    local delim="${2:-:}"
+    if [[ "$val" == *"$delim"* ]]; then
+        return 0
+    else
+        return 1
+    fi
+}
 
 # Prompt for confirmation (yes/no)
 # Arguments:
@@ -221,25 +235,6 @@ prompt_confirmation() {
         esac
     done
 }
-
-
-
-# Check if value contains the data separator (colon ':')
-# Arguments:
-#   $1 - Value
-#   $2 - Separator character (default ':')
-contains_delimiter() {
-    local val="$1"
-    local delim="${2:-:}"
-    if [[ "$val" == *"$delim"* ]]; then
-        return 0
-    else
-        return 1
-    fi
-}
-
-
-
 
 # Validate single column value according to type and constraints
 # Arguments:
@@ -288,14 +283,11 @@ validate_column_value() {
     # Constraint Check 4: Primary Key Uniqueness
     if [[ "$is_pk" == "PK" && -f "$data_file" ]]; then
         local match_count=0
-        if [[ "$exclude_line" -gt 0 ]]; then
-            # Exclude current line during update
-            match_count=$(awk -F: -v col="$col_index" -v target="$val" -v ex="$exclude_line" \
-                'NF > 0 && NR != ex && $col == target { count++ } END { print count+0 }' "$data_file")
-        else
-            match_count=$(awk -F: -v col="$col_index" -v target="$val" \
-                'NF > 0 && $col == target { count++ } END { print count+0 }' "$data_file")
-        fi
+        # Count rows whose key equals the new value, SKIPPING the row being updated.
+        # (insert passes exclude_line=0, and no line number is 0, so nothing is skipped there)
+        # ($col "") == (target "") forces a TEXT comparison, so '01' and '1' are different keys.
+        match_count=$(awk -F: -v col="$col_index" -v target="$val" -v ex="$exclude_line" \
+            'NF > 0 && NR != ex && ($col "") == (target "") { count++ } END { print count+0 }' "$data_file")
 
         if [[ "$match_count" -gt 0 ]]; then
             print_error "Unique constraint violated: Primary Key '$val' already exists in column '$col_name'."
@@ -307,28 +299,11 @@ validate_column_value() {
     return 0
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+name_in_list() {
+    local needle="$1" item
+    shift
+    for item in "$@"; do
+        [[ "$item" == "$needle" ]] && return 0
+    done
+    return 1
+}

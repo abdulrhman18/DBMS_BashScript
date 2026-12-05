@@ -38,10 +38,15 @@ choose_table() {
             return 1
         fi
 
-        if validate_integer "$choice" && (( choice >= 1 && choice <= ${#ALL_TABLES[@]} )); then
+        if [[ "$choice" =~ ^-?0[0-9]+$ ]]; then
+            print_error "Please type the number without a leading zero (for example 8, not 08)."
+            continue                      # ask the question again
+        fi
+
+        if [[ "$choice" =~ ^[1-9][0-9]{0,5}$ ]] && (( choice <= ${#ALL_TABLES[@]} )); then
             SELECTED_TABLE="${ALL_TABLES[$((choice - 1))]}"
             return 0
-        elif [[ -f "$db_path/$choice.schema" ]]; then
+        elif name_in_list "$choice" "${ALL_TABLES[@]}"; then
             SELECTED_TABLE="$choice"
             return 0
         else
@@ -50,8 +55,6 @@ choose_table() {
         fi
     done
 }
-
-
 
 # 1. Insert Record
 insert_record() {
@@ -134,8 +137,6 @@ insert_record() {
     pause_for_user
 }
 
-
-
 # 2. Select Records
 select_records() {
     local db_name="$1"
@@ -201,7 +202,7 @@ select_records() {
                 local temp_filtered
                 temp_filtered=$(mktemp)
                 awk -F: -v col="$filter_col_idx" -v target="$search_val" \
-                    '($col == target) { print $0 }' "$data_file" > "$temp_filtered"
+                    '($col "") == (target "") { print $0 }' "$data_file" > "$temp_filtered"
 
                 render_ascii_table "$col_line" "$temp_filtered" "Results: WHERE $filter_col_name = '$search_val'"
                 rm -f "$temp_filtered"
@@ -212,15 +213,13 @@ select_records() {
                 return 0
                 ;;
             *)
-                print_error "Invalid selection. Please choose an option from 1 to 4."
+                print_error "Invalid selection. Please choose an option from 1 to 3."
                 ;;
         esac
     done
 
     pause_for_user
 }
-
-
 
 # 3. Update Record
 update_record() {
@@ -300,7 +299,7 @@ update_record() {
         if [[ -n "$line_num" ]]; then
             match_lines+=("$line_num")
         fi
-    done < <(awk -F: -v col="$search_col_idx" -v target="$match_val" '$col == target { print NR }' "$data_file")
+    done < <(awk -F: -v col="$search_col_idx" -v target="$match_val" '($col "") == (target "") { print NR }' "$data_file")
 
     if [[ ${#match_lines[@]} -eq 0 ]]; then
         print_warning "No records found where $search_col_name = '$match_val'."
@@ -402,7 +401,6 @@ update_record() {
     pause_for_user
 }
 
-
 # 4. Delete Record
 delete_record() {
     local db_name="$1"
@@ -472,7 +470,7 @@ delete_record() {
                 if prompt_confirmation "Are you sure you want to delete these $match_count record(s)?" "n"; then
                     local temp_del
                     temp_del=$(mktemp)
-                    awk -F: -v col="$del_col_idx" -v target="$del_val" '$col != target' "$data_file" > "$temp_del"
+                    awk -F: -v col="$del_col_idx" -v target="$del_val" '($col "") != (target "")' "$data_file" > "$temp_del"
                     mv "$temp_del" "$data_file"
                     print_success "Successfully deleted $match_count record(s)."
                 else
@@ -502,7 +500,6 @@ delete_record() {
 
     pause_for_user
 }
-
 
 # Table Management Submenu
 table_menu() {
@@ -547,6 +544,3 @@ table_menu() {
         esac
     done
 }
-
-
-

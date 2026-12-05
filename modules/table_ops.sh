@@ -20,7 +20,6 @@ get_all_tables() {
     fi
 }
 
-
 # 1. Create Table
 create_table() {
     local db_name="$1"
@@ -215,23 +214,28 @@ list_tables() {
         local schema_file="$db_path/$tbl.schema"
         local data_file="$db_path/$tbl.data"
 
-        local col_line="" pk_line=""
+        local col_line=""
+        local pk_line=""
         if [[ -f "$schema_file" ]]; then
             col_line=$(sed -n '1p' "$schema_file" | tr -d '\r')
             pk_line=$(sed -n '3p' "$schema_file" | tr -d '\r')
         fi
 
+        # Count columns
+        local col_count=0
+        if [[ -n "$col_line" ]]; then
+            col_count=$(awk -F: '{print NF}' <<< "$col_line")
+        fi
+
+        # Find PK column name
+        local pk_col="None"
         local -a cols pks
         IFS=':' read -ra cols <<< "$col_line"
-        IFS=':' read -ra pks  <<< "$pk_line"
-
-        # One loop: count every column AND find the PK
-        local col_count=0
-        local pk_col="None"
-        for ((idx=0; idx<${#cols[@]}; idx++)); do
-            ((col_count++))
-            if [[ "${pks[idx]}" == "PK" && "$pk_col" == "None" ]]; then
-                pk_col="${cols[idx]}"
+        IFS=':' read -ra pks <<< "$pk_line"
+        for ((idx=0; idx<${#pks[@]}; idx++)); do
+            if [[ "${pks[$idx]}" == "PK" ]]; then
+                pk_col="${cols[$idx]}"
+                break
             fi
         done
 
@@ -242,12 +246,12 @@ list_tables() {
         fi
 
         echo "$tbl:$col_count:$row_count:$pk_col" >> "$temp_summary"
-        done
+    done
 
-        render_ascii_table "Table Name:Columns:Records:Primary Key" "$temp_summary" "Tables Catalog"
-        rm -f "$temp_summary"
+    render_ascii_table "Table Name:Columns:Records:Primary Key" "$temp_summary" "Tables Catalog"
+    rm -f "$temp_summary"
 
-        pause_for_user
+    pause_for_user
 }
 
 # 3. Show Table Schema Details
@@ -282,10 +286,15 @@ show_table_schema() {
             return 0
         fi
 
-        if validate_integer "$choice" && (( choice >= 1 && choice <= ${#ALL_TABLES[@]} )); then
+        if [[ "$choice" =~ ^-?0[0-9]+$ ]]; then
+            print_error "Please type the number without a leading zero (for example 8, not 08)."
+            continue                      # ask the question again
+        fi
+
+        if [[ "$choice" =~ ^[1-9][0-9]{0,5}$ ]] && (( choice <= ${#ALL_TABLES[@]} )); then
             selected_tbl="${ALL_TABLES[$((choice - 1))]}"
             break
-        elif [[ -f "$db_path/$choice.schema" ]]; then
+        elif name_in_list "$choice" "${ALL_TABLES[@]}"; then
             selected_tbl="$choice"
             break
         else
@@ -324,10 +333,7 @@ show_table_schema() {
     rm -f "$temp_schema"
 
     pause_for_user
-
 }
-
-
 
 # 4. Drop Table
 drop_table() {
@@ -362,9 +368,16 @@ drop_table() {
         fi
 
         local selected_tbl=""
-        if validate_integer "$choice" && (( choice >= 1 && choice <= ${#ALL_TABLES[@]} )); then
+
+        if [[ "$choice" =~ ^-?0[0-9]+$ ]]; then
+            print_error "Please type the number without a leading zero (for example 8, not 08)."
+            continue                      # ask the question again
+        fi
+
+        local selected_tbl=""
+        if [[ "$choice" =~ ^[1-9][0-9]{0,5}$ ]] && (( choice <= ${#ALL_TABLES[@]} )); then
             selected_tbl="${ALL_TABLES[$((choice - 1))]}"
-        else
+        elif name_in_list "$choice" "${ALL_TABLES[@]}"; then
             selected_tbl="$choice"
         fi
 
@@ -384,5 +397,3 @@ drop_table() {
         fi
     done
 }
-
-
