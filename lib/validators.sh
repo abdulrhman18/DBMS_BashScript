@@ -120,28 +120,6 @@ validate_integer() {
     fi
 }
 
-# Validate a number: whole OR decimal, WITHOUT leading zeros.
-# Arguments:
-#   $1 - Value to check
-#   $2 - Optional "strict" (used for primary keys): a decimal cannot end in 0,
-#        so every number has exactly ONE spelling (1.0 and 0.50 are refused).
-# Normal: accepts 0, 5, -12, 0.5, 10.25, 1.0, 0.50      Rejects 007, 00.5, .5, 5., 1e3, abc, empty
-# Strict: accepts 0, 5, -12, 0.5, 10.25                  Rejects 1.0, 0.50, -0, 0.0 (plus all of the above)
-# Returns: 0 if valid, 1 otherwise
-validate_number() {
-    local val="$1"
-    local mode="${2:-}"
-    local re_normal='^-?(0|[1-9][0-9]*)(\.[0-9]+)?$'
-    local re_strict='^(0|-?[1-9][0-9]*(\.[0-9]*[1-9])?|-?0\.[0-9]*[1-9])$'
-
-    if [[ "$mode" == "strict" ]]; then
-        [[ "$val" =~ $re_strict ]] && return 0
-    else
-        [[ "$val" =~ $re_normal ]] && return 0
-    fi
-    return 1
-}
-
 # Validate a whole number within an optional range
 # Arguments:
 #   $1 - Value
@@ -283,7 +261,7 @@ prompt_confirmation() {
 # Validate single column value according to type and constraints
 # Arguments:
 #   $1 - Value to validate
-#   $2 - Data type ("int" or "string"); "int" accepts whole and decimal numbers
+#   $2 - Data type ("int" or "string"); "int" accepts whole numbers only (e.g. 0, 5, -12, 100), up to 9 digits
 #   $3 - Is Primary Key ("PK" or "none")
 #   $4 - Column name
 #   $5 - Table data file path
@@ -316,18 +294,25 @@ validate_column_value() {
 
     # Check 3: Data type check (an empty value is allowed for non-key columns)
     if [[ "$dtype" == "int" && -n "$val" ]]; then
-        local mode=""
-        [[ "$is_pk" == "PK" ]] && mode="strict"      # primary keys: one spelling per number
-
-        if ! validate_number "$val" "$mode"; then
-            print_error "Type mismatch: Column '$col_name' expects a number (e.g., 10, 0.5, -3.25)."
+        if ! validate_integer "$val"; then
+            print_error "Type mismatch: Column '$col_name' expects a whole number (e.g., 10, 0, -3)."
             if [[ "$val" =~ ^-?0[0-9] ]]; then
-                print_hint "A number must not start with 0 (write 7, not 007; write 0.5, not 00.5)."
-            elif [[ "$mode" == "strict" && "$val" =~ ^-?[0-9]+\.[0-9]*0$ ]]; then
-                print_hint "In a primary key a decimal cannot end with 0 (write 1.5, not 1.50; write 1, not 1.0)."
+                print_hint "A number must not start with 0 (write 7, not 007)."
+            elif [[ "$val" =~ ^-?[0-9]+\.[0-9]*$ ]]; then
+                print_hint "Decimal numbers are not allowed. Use a whole number such as 5 or -12."
             else
-                print_hint "You entered '$val', which is not a valid number."
+                print_hint "You entered '$val', which is not a valid whole number."
             fi
+            return 1
+        fi
+    fi
+
+    # Check 3b: whole numbers are limited to 9 digits (same limit as validate_int_range)
+    if [[ "$dtype" == "int" && -n "$val" ]]; then
+        local digits="${val#-}"
+        if (( ${#digits} > 9 )); then
+            print_error "Value too large: Column '$col_name' accepts at most 9 digits. You entered ${#digits} digits."
+            print_hint "Allowed range is -999999999 to 999999999."
             return 1
         fi
     fi

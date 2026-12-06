@@ -83,57 +83,84 @@ insert_record() {
     IFS=':' read -ra types <<< "$type_line"
     IFS=':' read -ra pks <<< "$pk_line"
 
+    # Ask how many rows to insert before asking for any values
     echo ""
-    print_info "Inserting new row into table '$tbl'."
-    print_info "Enter values for each column. Type 'q' or 'cancel' at any prompt to abort."
+    if ! prompt_guided_int "How many rows do you want to insert" 1 100 1; then
+        print_info "Insert operation cancelled. No data was saved."
+        pause_for_user
+        return 0
+    fi
+    local num_rows="$PROMPTED_INT"
+
     echo ""
+    print_info "Inserting $num_rows row(s) into table '$tbl'."
+    print_info "Enter values for each column."
+    print_info "Type 'q' or 'cancel' at any prompt to stop early. Rows already inserted stay saved."
 
-    local record_vals=()
-    for ((i=0; i<${#cols[@]}; i++)); do
-        local cidx=$((i + 1))
-        local cname="${cols[$i]}"
-        local ctype="${types[$i]}"
-        local is_pk="${pks[$i]}"
+    local inserted=0
+    local r
+    for ((r=1; r<=num_rows; r++)); do
+        echo -e "\n[Row $r of $num_rows]"
 
-        local prompt_label="[Col $cidx: $cname] (Type: $ctype"
-        if [[ "$is_pk" == "PK" ]]; then
-            prompt_label="$prompt_label, PRIMARY KEY"
-        fi
-        prompt_label="$prompt_label)"
+        local record_vals=()
+        for ((i=0; i<${#cols[@]}; i++)); do
+            local cidx=$((i + 1))
+            local cname="${cols[$i]}"
+            local ctype="${types[$i]}"
+            local is_pk="${pks[$i]}"
 
-        while true; do
-            print_prompt "$prompt_label:"
-            read -r val
-            # Strip carriage returns
-            val="$(echo "$val" | tr -d '\r')"
-
-            if [[ "$val" == "q" || "$val" == "cancel" ]]; then
-                print_info "Insert operation aborted. No data was saved."
-                pause_for_user
-                return 0
+            local prompt_label="[Col $cidx: $cname] (Type: $ctype"
+            if [[ "$is_pk" == "PK" ]]; then
+                prompt_label="$prompt_label, PRIMARY KEY"
             fi
+            prompt_label="$prompt_label)"
 
-            if validate_column_value "$val" "$ctype" "$is_pk" "$cname" "$data_file" "$cidx"; then
-                record_vals+=("$val")
-                break
-            fi
-            echo ""
+            while true; do
+                print_prompt "$prompt_label:"
+                # If the input ends (Ctrl+D), stop instead of looping forever
+                read -r val || { echo ""; val="q"; }
+                # Strip carriage returns
+                val="$(echo "$val" | tr -d '\r')"
+
+                if [[ "$val" == "q" || "$val" == "cancel" ]]; then
+                    echo ""
+                    if (( inserted == 0 )); then
+                        print_info "Insert stopped. No data was saved."
+                    else
+                        print_success "Insert stopped early: $inserted of $num_rows row(s) saved into '$tbl'."
+                    fi
+                    if (( i > 0 )); then
+                        print_info "The unfinished row $r was discarded."
+                    fi
+                    pause_for_user
+                    return 0
+                fi
+
+                if validate_column_value "$val" "$ctype" "$is_pk" "$cname" "$data_file" "$cidx"; then
+                    record_vals+=("$val")
+                    break
+                fi
+                echo ""
+            done
         done
+
+        # Form colon-delimited row
+        local new_row=""
+        for ((j=0; j<${#record_vals[@]}; j++)); do
+            if [[ $j -eq 0 ]]; then
+                new_row="${record_vals[$j]}"
+            else
+                new_row="$new_row:${record_vals[$j]}"
+            fi
+        done
+
+        # Append to data file right away, so the next row's primary key check sees it
+        echo "$new_row" >> "$data_file"
+        ((inserted++))
+        print_success "Row $r of $num_rows inserted."
     done
 
-    # Form colon-delimited row
-    local new_row=""
-    for ((j=0; j<${#record_vals[@]}; j++)); do
-        if [[ $j -eq 0 ]]; then
-            new_row="${record_vals[$j]}"
-        else
-            new_row="$new_row:${record_vals[$j]}"
-        fi
-    done
-
-    # Append to data file
-    echo "$new_row" >> "$data_file"
-    print_success "Record inserted successfully into '$tbl'!"
+    print_success "$inserted record(s) inserted successfully into '$tbl'!"
     pause_for_user
 }
 
