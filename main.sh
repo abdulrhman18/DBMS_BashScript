@@ -64,7 +64,7 @@ main() {
         display_menu "BASH DATABASE MANAGEMENT SYSTEM (DBMS)" "${options[@]}"
 
         print_prompt "Enter choice [1 - 6]:"
-        read -r choice
+        read -r choice || { echo ""; exit 0; }      # FIX: stop when input ends (Ctrl+D / no more input)
         choice="$(echo "$choice" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
 
         case "$choice" in

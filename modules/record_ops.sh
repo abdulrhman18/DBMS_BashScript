@@ -521,7 +521,7 @@ table_menu() {
         display_menu "Database: [$db_name] - Table & Data Management" "${options[@]}"
 
         print_prompt "Enter choice [1 - 9]:"
-        read -r t_choice
+        read -r t_choice || { echo ""; break; }     # FIX: stop when input ends (Ctrl+D / no more input)
         t_choice="$(echo "$t_choice" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
 
         case "$t_choice" in
